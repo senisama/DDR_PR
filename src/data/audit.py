@@ -263,6 +263,61 @@ def write_exact_duplicate_report(
     ).to_csv(output_dir / "exact_duplicate_leakage.csv", index=False)
 
 
+def build_clean_metadata(
+    metadata: pd.DataFrame,
+    cross_split_duplicates: list[dict],
+    project_root: Path,
+    output_dir: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    split_priority = {"val": 1, "train": 2, "test": 3}
+    excluded_paths: set[str] = set()
+    exclusion_rows = []
+
+    for duplicate in cross_split_duplicates:
+        occurrences = []
+        for occurrence in duplicate["occurrences"]:
+            split, image_path = occurrence.split(":", 1)
+            occurrences.append((split, image_path))
+
+        kept_priority = max(split_priority[split] for split, _ in occurrences)
+        kept = [
+            image_path
+            for split, image_path in occurrences
+            if split_priority[split] == kept_priority
+        ]
+        for split, image_path in occurrences:
+            if split_priority[split] == kept_priority:
+                continue
+            excluded_paths.add(image_path)
+            exclusion_rows.append(
+                {
+                    "md5": duplicate["md5"],
+                    "excluded_split": split,
+                    "excluded_image_path": image_path,
+                    "kept_image_path": kept[0],
+                    "reason": "cross-split exact duplicate",
+                }
+            )
+
+    clean_metadata = metadata[
+        ~metadata["image_path"].isin(excluded_paths)
+    ].copy()
+    clean_metadata.to_csv(output_dir / "metadata_clean.csv", index=False)
+
+    exclusions = pd.DataFrame(
+        exclusion_rows,
+        columns=[
+            "md5",
+            "excluded_split",
+            "excluded_image_path",
+            "kept_image_path",
+            "reason",
+        ],
+    )
+    exclusions.to_csv(output_dir / "duplicate_exclusions.csv", index=False)
+    return clean_metadata, exclusions
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Build DDR metadata and audit split leakage."
@@ -315,6 +370,29 @@ def main() -> int:
         output_dir,
         cross_split_exact,
     )
+    clean_metadata, exclusions = build_clean_metadata(
+        metadata,
+        cross_split_exact,
+        project_root,
+        output_dir,
+    )
+    if exclusions.shape[0]:
+        remaining_duplicates = []
+        md5_groups: dict[str, list[str]] = defaultdict(list)
+        for row in clean_metadata.itertuples(index=False):
+            md5_groups[
+                md5_file(project_root / row.image_path)
+            ].append(f"{row.split}:{row.image_path}")
+        remaining_duplicates = [
+            {"md5": md5, "occurrences": occurrences}
+            for md5, occurrences in md5_groups.items()
+            if len(occurrences) > 1
+            and len({item.split(":", 1)[0] for item in occurrences}) > 1
+        ]
+        if remaining_duplicates:
+            raise RuntimeError(
+                f"Cleaning left {len(remaining_duplicates)} cross-split MD5 groups"
+            )
 
     print("\nExact duplicate audit:")
     print(f"duplicate groups: {len(exact_duplicates)}")
@@ -325,7 +403,12 @@ def main() -> int:
             for occurrence in duplicate["occurrences"]:
                 print(f"  {occurrence}")
 
+    print(f"\nClean metadata: {len(clean_metadata)} of {len(metadata)} images")
+    print(f"Excluded cross-split duplicates: {len(exclusions)}")
+    print(exclusions[["excluded_split", "excluded_image_path"]].to_string(index=False))
     print(f"\nWrote {output_dir / 'metadata.csv'}")
+    print(f"Wrote {output_dir / 'metadata_clean.csv'}")
+    print(f"Wrote {output_dir / 'duplicate_exclusions.csv'}")
     print(f"Wrote figures to {figure_dir}")
     return 0
 
