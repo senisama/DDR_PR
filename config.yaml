@@ -1,0 +1,27 @@
+seed: 42
+image_size: 512
+
+paths:
+  project_root: .
+  metadata: data/processed/metadata_clean.csv
+  segmentation_root: data/raw/lesion_segmentation
+  results: results
+  checkpoints: checkpoints
+
+classification:
+  num_classes: 5
+  batch_size: 16
+  learning_rate: 0.0001
+  epochs: 30
+  backbone: resnet18
+
+segmentation:
+  num_classes: 5
+  lesion_labels:
+    - EX
+    - HE
+    - MA
+    - SE
+  batch_size: 8
+  learning_rate: 0.0001
+  epochs: 50

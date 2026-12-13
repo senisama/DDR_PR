@@ -17,8 +17,11 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
-# Model and embedding artifacts
-*.npy
-*.pt
-*.pth
+# Reproducible experiment artifacts
+checkpoints/*
+!checkpoints/.gitkeep
+results/*.csv
+results/*.png
+results/*.jpg
+results/*.json
 
