@@ -3,11 +3,15 @@ pandas
 pillow
 matplotlib
 jupyter
+ipykernel
 PyYAML
 opencv-python-headless
 torch
 torchvision
 scikit-learn
 scikit-image
+timm>=1.0
+huggingface-hub
+tqdm
 xgboost
 pytest
